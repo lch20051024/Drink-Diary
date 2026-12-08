@@ -560,6 +560,70 @@
         function backToShopList() {
             renderFavStats();
         }
+        function exportData() {
+    const payload = {
+        exportedAt: new Date().toISOString(),
+        title: localStorage.getItem('userCustomTitle') || document.getElementById('mainTitle').innerText,
+        drinkData: drinkData
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `drink-diary-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}
+
+function importData() {
+    const input = document.getElementById('fileInput');
+    input.value = '';
+    input.onchange = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            try {
+                const parsed = JSON.parse(event.target.result);
+                const importedDrinks = parsed.drinkData && typeof parsed.drinkData === 'object' ? parsed.drinkData : parsed;
+                if (!importedDrinks || typeof importedDrinks !== 'object') {
+                    return alert('備份檔案格式不正確喔！');
+                }
+                if (!confirm('還原會覆蓋目前畫面上的手搖紀錄，確定要繼續嗎？')) return;
+                drinkData = importedDrinks;
+                if (parsed.title) {
+                    document.getElementById('mainTitle').innerText = parsed.title;
+                    localStorage.setItem('userCustomTitle', parsed.title);
+                }
+                saveData();
+                renderCalendar();
+                updateHistoryYearOptions();
+                renderStats();
+                renderFavStats();
+                alert('還原完成！');
+            } catch (err) {
+                alert('讀取備份檔失敗，請確認是否為正確的 .json 檔。');
+            }
+        };
+        reader.readAsText(file);
+    };
+    input.click();
+}
+
+function clearData() {
+    if (!confirm('確定要清空所有手搖紀錄與自訂標題嗎？建議先匯出備份。')) return;
+    drinkData = {};
+    localStorage.removeItem('drinkData_Permanent');
+    localStorage.removeItem('userCustomTitle');
+    document.getElementById('mainTitle').innerText = '手搖成癮日記';
+    renderCalendar();
+    updateHistoryYearOptions();
+    renderStats();
+    renderFavStats();
+    alert('已清空所有資料。');
+}
 
         document.getElementById('prevMonth').onclick = () => { currentMonth--; if(currentMonth<0){currentMonth=11;currentYear--;} renderCalendar(); };
         document.getElementById('nextMonth').onclick = () => { currentMonth++; if(currentMonth>11){currentMonth=0;currentYear++;} renderCalendar(); };
