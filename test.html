@@ -1,362 +1,574 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>2026 手搖日記 🧋 (測試版)</title>
-  
-  <!-- 桌面圖示 -->
-  <link rel="apple-touch-icon" href="https://em-content.zobj.net/source/apple/354/bubble-tea_1f9cb.png">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="theme-color" content="#FFFBF5">
-
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  
-  <!-- React & Babel (讓瀏覽器直接看懂 React 語法) -->
-  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#5D4037">
+    <meta name="apple-mobile-web-app-title" content="手搖日記">
+    <link rel="apple-touch-icon" href="IMG_1586.jpeg">
+    <title>手搖成癮日記 (測試版)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --color-deep-coffee: #5D4037;
+            --color-coffee: #795548;
+            --color-latte: #A68B7C;
+            --color-milktea: #D7CCC8;
+            --color-cream: #F5EBE0;
+            --color-paper: #FFFBF5;
+        }
+        body {
+            font-family: 'Quicksand', 'Noto Sans TC', sans-serif;
+            background-color: var(--color-paper); 
+            color: var(--color-deep-coffee);
+            font-weight: 700;
+            -webkit-tap-highlight-color: transparent;
+            padding-top: 0; 
+            background-image: linear-gradient(to bottom, #5D4037 0%, #5D4037 60px, var(--color-paper) 60px, var(--color-paper) 100%);
+            background-repeat: no-repeat;
+        }
+        .calendar-card { background-color: white; border-radius: 30px; box-shadow: 0 10px 30px rgba(121, 85, 72, 0.05); }
+        .day-cell { aspect-ratio: 1/1; display: flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 14px; position: relative; }
+        .day-cell.today-marker { background-color: var(--color-cream); }
+        .dots-container { position: absolute; top: 15%; display: flex; gap: 2px; }
+        .record-dot { width: 4px; height: 4px; background-color: var(--color-coffee); border-radius: 50%; }
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(93, 64, 55, 0.3); backdrop-filter: blur(12px); z-index: 1000; align-items: center; justify-content: center; }
+        .btn-primary { background: linear-gradient(135deg, var(--color-coffee), var(--color-deep-coffee)); }
+        .options-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+        .radio-label input:checked + span { background-color: var(--color-coffee); color: white; }
+        .nav-active { color: var(--color-coffee) !important; }
+    </style>
 </head>
-<body class="bg-[#FFFBF5]">
-  <div id="root"></div>
+<body class="p-4 md:p-8 min-h-screen pb-24">
 
-  <script type="text/babel">
-    const { useState, useEffect, useMemo } = React;
-
-    const App = () => {
-      // 從瀏覽器 localStorage 讀取測試資料
-      const [drinkData, setDrinkData] = useState(() => {
-        try {
-          const saved = localStorage.getItem('drink_diary_test_data');
-          return saved ? JSON.parse(saved) : {};
-        } catch (e) {
-          return {};
-        }
-      });
-
-      const [currentYear, setCurrentYear] = useState(new Date().getFullYear());
-      const [currentMonth, setCurrentMonth] = useState(new Date().getMonth());
-      const [selectedDate, setSelectedDate] = useState(null);
-      const [isEntryModalOpen, setIsEntryModalOpen] = useState(false);
-      const [isStatsModalOpen, setIsStatsModalOpen] = useState(false);
-      const [isFavModalOpen, setIsFavModalOpen] = useState(false);
-      const [favFilter, setFavFilter] = useState('year'); // 'year' | 'all'
-      const [isFormOpen, setIsFormOpen] = useState(false);
-      const [syncStatus, setSyncStatus] = useState('已儲存於本機');
-
-      const monthNames = ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"];
-      const iceOptions = ["正常", "少冰", "微冰", "去冰", "常溫", "溫", "熱", "固定"];
-      const sugarOptions = ["全糖", "少糖", "半糖", "微糖", "一分糖", "無糖", "固定"];
-
-      // 儲存至瀏覽器 localStorage
-      const saveData = (newData) => {
-        setSyncStatus('儲存中...');
-        setDrinkData(newData);
-        try {
-          localStorage.setItem('drink_diary_test_data', JSON.stringify(newData));
-          setTimeout(() => setSyncStatus('已儲存於本機'), 300);
-        } catch (e) {
-          setSyncStatus('儲存失敗');
-        }
-      };
-
-      // 統計邏輯：依據目前選擇的年份與月份過濾
-      const stats = useMemo(() => {
-        let mTotal = 0, mCups = 0, yTotal = 0, yCups = 0;
-        const yPrefix = `${currentYear}-`;
-        const mPrefix = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`;
-        Object.entries(drinkData).forEach(([date, drinks]) => {
-          drinks.forEach(d => {
-            const p = parseFloat(d.price) || 0;
-            if (date.startsWith(yPrefix)) {
-              yTotal += p; yCups++;
-            }
-            if (date.startsWith(mPrefix)) { 
-              mTotal += p; mCups++; 
-            }
-          });
-        });
-        return { mTotal, mCups, yTotal, yCups };
-      }, [drinkData, currentYear, currentMonth]);
-
-      const calendarDays = useMemo(() => {
-        const firstDay = new Date(currentYear, currentMonth, 1).getDay();
-        const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
-        return [...Array(firstDay).fill(null), ...Array.from({length: daysInMonth}, (_, i) => i + 1)];
-      }, [currentYear, currentMonth]);
-
-      const handleDateClick = (dateKey) => {
-        setSelectedDate(dateKey);
-        setIsFormOpen(false);
-        setIsEntryModalOpen(true);
-      };
-
-      const handleAddDrink = (e) => {
-        e.preventDefault();
-        const fd = new FormData(e.target);
-        const newDrink = {
-          id: Date.now(),
-          shop: fd.get('shop'),
-          item: fd.get('item'),
-          price: fd.get('price'),
-          ice: fd.get('ice'),
-          sugar: fd.get('sugar')
-        };
-        const newData = { ...drinkData, [selectedDate]: [...(drinkData[selectedDate] || []), newDrink] };
-        saveData(newData);
-        setIsFormOpen(false);
-      };
-
-      const deleteDrink = (date, id) => {
-        const newData = { ...drinkData, [date]: drinkData[date].filter(d => d.id !== id) };
-        if (newData[date].length === 0) delete newData[date];
-        saveData(newData);
-      };
-
-      return (
-        <div className="min-h-screen bg-[#FFFBF5] text-[#5D4037] p-4 pb-12 select-none font-sans overflow-x-hidden">
-          <div className="max-w-md mx-auto space-y-6 pt-6">
-            
-            {/* 狀態列 */}
-            <div className="flex justify-between items-center px-4 py-2 bg-white/50 rounded-full text-[10px] text-stone-400">
-              <span>測試版模式 (Local)</span>
-              <span className={syncStatus === '已儲存於本機' ? 'text-green-600' : 'text-orange-400'}>● {syncStatus}</span>
-            </div>
-
-            {/* 標題 */}
-            <div className="text-center space-y-4">
-              <h1 className="text-4xl font-black tracking-tighter text-[#5D4037]">{currentYear} 手搖日記 🧋</h1>
-              <button onClick={() => setIsFavModalOpen(true)} className="px-6 py-2 border-2 border-[#795548] text-[#795548] rounded-full text-xs font-bold active:scale-95 transition-all bg-white/50">
-                店家分析排名 🏆
-              </button>
-            </div>
-
-            {/* 統計看板 */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="bg-white p-5 rounded-[32px] shadow-sm text-center">
-                <p className="text-[10px] text-stone-300 font-bold mb-1 uppercase tracking-wider">本月花費</p>
-                <p className="text-2xl font-black text-[#795548]">${stats.mTotal.toLocaleString()}</p>
-              </div>
-              <div className="bg-white p-5 rounded-[32px] shadow-sm text-center">
-                <p className="text-[10px] text-stone-300 font-bold mb-1 uppercase tracking-wider">本月杯數</p>
-                <p className="text-2xl font-black text-[#795548]">{stats.mCups}</p>
-              </div>
-              <div className="bg-white p-4 rounded-[28px] shadow-sm text-center opacity-70 border border-stone-50">
-                <p className="text-[9px] text-stone-300 font-bold mb-1 uppercase">{currentYear} 累計金額</p>
-                <p className="text-lg font-black text-stone-400">${stats.yTotal.toLocaleString()}</p>
-              </div>
-              <div className="bg-white p-4 rounded-[28px] shadow-sm text-center opacity-70 border border-stone-50">
-                <p className="text-[9px] text-stone-300 font-bold mb-1 uppercase">{currentYear} 總杯數</p>
-                <p className="text-lg font-black text-stone-400">{stats.yCups}</p>
-              </div>
-            </div>
-
-            {/* 日曆 (支援跨年份切換) */}
-            <div className="bg-white rounded-[40px] shadow-xl shadow-stone-200/20 overflow-hidden border border-white">
-              <div className="flex items-center justify-between p-6 border-b border-stone-50">
-                <button onClick={() => {
-                  if (currentMonth > 0) {
-                    setCurrentMonth(m => m - 1);
-                  } else {
-                    setCurrentYear(y => y - 1);
-                    setCurrentMonth(11);
-                  }
-                }} className="w-10 h-10 flex items-center justify-center text-[#795548]">◀</button>
-                <h2 className="text-lg font-black">{currentYear}年 {monthNames[currentMonth]}</h2>
-                <button onClick={() => {
-                  if (currentMonth < 11) {
-                    setCurrentMonth(m => m + 1);
-                  } else {
-                    setCurrentYear(y => y + 1);
-                    setCurrentMonth(0);
-                  }
-                }} className="w-10 h-10 flex items-center justify-center text-[#795548]">▶</button>
-              </div>
-              <div className="p-6">
-                <div className="grid grid-cols-7 mb-4 text-center text-[10px] text-stone-200 font-bold">
-                  {['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'].map(d => <div key={d}>{d}</div>)}
-                </div>
-                <div className="grid grid-cols-7 gap-2">
-                  {calendarDays.map((day, idx) => {
-                    if (!day) return <div key={`empty-${idx}`} />;
-                    const dateKey = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-                    const drinks = drinkData[dateKey];
-                    
-                    const today = new Date();
-                    const isToday = today.getFullYear() === currentYear && today.getMonth() === currentMonth && today.getDate() === day;
-
-                    return (
-                      <button 
-                        key={dateKey} 
-                        onClick={() => handleDateClick(dateKey)}
-                        className={`aspect-square flex flex-col items-center justify-center rounded-2xl relative active:scale-95 transition-all outline-none 
-                          ${isToday ? 'bg-[#F5EBE0]' : 'bg-stone-50/50 hover:bg-stone-100'}`}
-                      >
-                        <span className="text-sm font-bold z-10">{day}</span>
-                        {drinks && (
-                          <div className="absolute bottom-2 flex gap-0.5 z-10">
-                            {drinks.map((_, i) => (
-                              <div key={i} className="w-1.5 h-1.5 rounded-full bg-[#5D4037]" />
-                            ))}
-                          </div>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              <div className="p-6 bg-stone-50/30">
-                <button onClick={() => setIsStatsModalOpen(true)} className="w-full py-5 bg-[#5D4037] text-white rounded-3xl font-black shadow-lg active:scale-95 transition-all">
-                  查看詳細清單 📖
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* 紀錄彈窗 - 置中顯示 */}
-          {isEntryModalOpen && (
-            <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-stone-900/60 backdrop-blur-sm p-4" onClick={() => setIsEntryModalOpen(false)}>
-              <div className="bg-white rounded-[40px] w-full max-w-md max-h-[85vh] overflow-hidden flex flex-col shadow-2xl" onClick={e => e.stopPropagation()}>
-                <div className="p-6 flex justify-between items-center border-b border-stone-50">
-                  <h3 className="font-black text-lg">📅 {selectedDate}</h3>
-                  <button onClick={() => setIsEntryModalOpen(false)} className="text-2xl font-light w-10 h-10 flex items-center justify-center">✕</button>
-                </div>
-                <div className="p-6 overflow-y-auto space-y-4 flex-1">
-                  {drinkData[selectedDate]?.map(d => (
-                    <div key={d.id} className="p-5 bg-stone-50 rounded-3xl flex justify-between items-center border border-white">
-                      <div>
-                        <p className="text-[10px] font-bold text-stone-300 uppercase">{d.shop}</p>
-                        <p className="font-black text-[#5D4037]">{d.item}</p>
-                        <p className="text-[11px] text-[#A68B7C] font-medium">{d.ice} / {d.sugar} • ${d.price}</p>
-                      </div>
-                      <button onClick={() => deleteDrink(selectedDate, d.id)} className="text-red-300 text-xs font-bold p-2 active:text-red-500">刪除</button>
-                    </div>
-                  ))}
-
-                  {!isFormOpen && (drinkData[selectedDate]?.length || 0) < 3 && (
-                    <button onClick={() => setIsFormOpen(true)} className="w-full py-6 border-2 border-dashed border-stone-200 rounded-3xl text-stone-300 font-bold text-sm">+ 新增紀錄</button>
-                  )}
-
-                  {isFormOpen && (
-                    <form onSubmit={handleAddDrink} className="space-y-6">
-                      <div className="grid grid-cols-2 gap-3">
-                        <input name="shop" placeholder="店名" required className="p-4 bg-stone-50 rounded-2xl text-sm outline-none border border-transparent focus:border-stone-200 transition-all" />
-                        <input name="price" type="number" placeholder="金額" className="p-4 bg-stone-50 rounded-2xl text-sm outline-none border border-transparent focus:border-stone-200 transition-all" />
-                      </div>
-                      <input name="item" placeholder="飲料名稱" required className="w-full p-4 bg-stone-50 rounded-2xl text-sm outline-none border border-transparent focus:border-stone-200 transition-all" />
-                      
-                      <div className="space-y-3">
-                        <p className="text-[10px] font-bold text-stone-300 ml-2">冰塊</p>
-                        <div className="grid grid-cols-4 gap-2">
-                          {iceOptions.map(v => (
-                            <label key={v} className="relative cursor-pointer">
-                              <input type="radio" name="ice" value={v} required className="peer absolute opacity-0" />
-                              <span className="block py-3 text-[10px] text-center bg-stone-50 rounded-xl peer-checked:bg-[#795548] peer-checked:text-white transition-all shadow-sm">{v}</span>
-                            </label>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="space-y-3">
-                        <p className="text-[10px] font-bold text-stone-300 ml-2">甜度</p>
-                        <div className="grid grid-cols-4 gap-2">
-                          {sugarOptions.map(v => (
-                            <label key={v} className="relative cursor-pointer">
-                              <input type="radio" name="sugar" value={v} required className="peer absolute opacity-0" />
-                              <span className="block py-3 text-[10px] text-center bg-stone-50 rounded-xl peer-checked:bg-[#795548] peer-checked:text-white transition-all shadow-sm">{v}</span>
-                            </label>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="flex gap-3 pt-4">
-                        <button type="button" onClick={() => setIsFormOpen(false)} className="flex-1 py-4 text-stone-400 font-bold">取消</button>
-                        <button type="submit" className="flex-[2] py-4 bg-[#795548] text-white rounded-2xl font-bold shadow-lg shadow-stone-100">儲存</button>
-                      </div>
-                    </form>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* 詳細清單 */}
-          {isStatsModalOpen && (
-            <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-stone-900/40 backdrop-blur-sm p-4" onClick={() => setIsStatsModalOpen(false)}>
-              <div className="bg-white rounded-[40px] w-full max-w-md h-[80vh] flex flex-col overflow-hidden shadow-2xl" onClick={e => e.stopPropagation()}>
-                <div className="p-6 flex justify-between items-center border-b border-stone-50">
-                  <h3 className="font-black text-lg">年度日記 📒</h3>
-                  <button onClick={() => setIsStatsModalOpen(false)} className="text-2xl font-light w-10 h-10 flex items-center justify-center">✕</button>
-                </div>
-                <div className="p-6 overflow-y-auto flex-1 space-y-3 bg-stone-50/20">
-                  {Object.keys(drinkData).length === 0 ? <p className="text-center py-20 text-stone-300 text-xs">尚無任何紀錄</p> : 
-                    Object.keys(drinkData).sort().reverse().map(date => drinkData[date].map(d => (
-                      <div key={d.id} className="p-5 bg-white rounded-3xl shadow-sm border border-stone-100">
-                        <div className="flex justify-between text-[9px] font-bold text-stone-200 mb-2"><span>{date}</span><span>${d.price}</span></div>
-                        <p className="font-black text-[#5D4037] text-base">{d.item}</p>
-                        <p className="text-[10px] text-stone-400 mt-1 font-bold">{d.shop} • {d.ice} / {d.sugar}</p>
-                      </div>
-                    )))
-                  }
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* 店家排名 (含年份過濾) */}
-          {isFavModalOpen && (
-            <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-stone-900/40 backdrop-blur-sm p-4" onClick={() => setIsFavModalOpen(false)}>
-              <div className="bg-white rounded-[40px] w-full max-w-md overflow-hidden shadow-2xl" onClick={e => e.stopPropagation()}>
-                <div className="p-6 flex justify-between items-center border-b border-stone-50">
-                  <h3 className="font-black text-lg">店家分析 🏆</h3>
-                  <button onClick={() => setIsFavModalOpen(false)} className="text-2xl font-light w-10 h-10 flex items-center justify-center">✕</button>
-                </div>
-                
-                {/* 年份過濾切換鈕 */}
-                <div className="px-6 pt-4 flex gap-2">
-                  <button 
-                    onClick={() => setFavFilter('year')} 
-                    className={`flex-1 py-2.5 rounded-2xl text-xs font-bold transition-all ${favFilter === 'year' ? 'bg-[#795548] text-white shadow-sm' : 'bg-stone-50 text-stone-400'}`}
-                  >
-                    {currentYear} 年度
-                  </button>
-                  <button 
-                    onClick={() => setFavFilter('all')} 
-                    className={`flex-1 py-2.5 rounded-2xl text-xs font-bold transition-all ${favFilter === 'all' ? 'bg-[#795548] text-white shadow-sm' : 'bg-stone-50 text-stone-400'}`}
-                  >
-                    歷史總計
-                  </button>
-                </div>
-
-                <div className="p-6 space-y-3 max-h-[60vh] overflow-y-auto">
-                  {(() => {
-                    const s = {};
-                    const yPrefix = `${currentYear}-`;
-                    Object.entries(drinkData).forEach(([date, drinks]) => {
-                      if (favFilter === 'all' || date.startsWith(yPrefix)) {
-                        drinks.forEach(d => s[d.shop] = (s[d.shop] || 0) + 1);
-                      }
-                    });
-                    const sorted = Object.entries(s).sort((a,b) => b[1]-a[1]);
-                    return sorted.length > 0 ? sorted.map(([n, c], i) => (
-                      <div key={n} className="p-5 bg-stone-50 rounded-2xl flex justify-between items-center">
-                        <span className="font-black text-sm">{i+1}. {n}</span>
-                        <span className="text-sm font-black text-[#795548]">{c} 杯</span>
-                      </div>
-                    )) : <p className="text-center py-10 text-stone-300 text-xs font-bold">{favFilter === 'year' ? `${currentYear} 年目前沒有數據` : '目前沒有數據'}</p>;
-                  })()}
-                </div>
-              </div>
-            </div>
-          )}
+    <div class="max-w-md mx-auto text-center pt-24 pb-6">
+        <div class="flex items-center justify-center gap-3 group">
+            <h1 id="mainTitle" class="text-2xl font-black text-[#5D4037]">手搖成癮日記</h1>
+            <button onclick="editTitle()" class="opacity-30 hover:opacity-100 transition-opacity">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#795548" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+            </button>
         </div>
-      );
-    };
+    </div>
 
-    const root = ReactDOM.createRoot(document.getElementById('root'));
-    root.render(<App />);
-  </script>
+    <div class="max-w-md mx-auto">
+        <section id="page-calendar" class="page-content space-y-6">
+            <div class="grid grid-cols-2 gap-3">
+                <div class="bg-white p-4 rounded-3xl shadow-sm border border-stone-50 text-center">
+                    <p class="text-[9px] text-stone-300 font-black mb-1 uppercase">本月金額</p>
+                    <p class="text-xl font-black text-[#795548]">$ <span id="monthTotal">0</span></p>
+                </div>
+                <div class="bg-white p-4 rounded-3xl shadow-sm border border-stone-50 text-center">
+                    <p class="text-[9px] text-stone-300 font-black mb-1 uppercase">本月杯數</p>
+                    <p class="text-xl font-black text-[#795548]"><span id="monthCups">0</span> 杯</p>
+                </div>
+                <div class="bg-white p-4 rounded-3xl shadow-sm border border-stone-50 text-center">
+                    <p class="text-[9px] text-stone-300 font-black mb-1 uppercase">年度金額</p>
+                    <p class="text-xl font-black text-[#A68B7C]">$ <span id="yearTotal">0</span></p>
+                </div>
+                <div class="bg-white p-4 rounded-3xl shadow-sm border border-stone-50 text-center">
+                    <p class="text-[9px] text-stone-300 font-black mb-1 uppercase">年度杯數</p>
+                    <p class="text-xl font-black text-[#A68B7C]"><span id="yearCups">0</span> 杯</p>
+                </div>
+            </div>
+            <div class="calendar-card overflow-hidden">
+                <div class="flex items-center justify-between p-5 border-b border-stone-50">
+                    <button id="prevMonth" class="w-10 h-10 font-black text-[#795548]">◀</button>
+                    <h2 id="currentMonthYear" class="text-lg font-black text-[#5D4037]">2026年 1月</h2>
+                    <button id="nextMonth" class="w-10 h-10 font-black text-[#795548]">▶</button>
+                </div>
+                <div class="p-5">
+                    <div class="grid grid-cols-7 mb-3 text-center text-[9px] font-black text-stone-200">
+                        <div>SUN</div><div>MON</div><div>TUE</div><div>WED</div><div>THU</div><div>FRI</div><div>SAT</div>
+                    </div>
+                    <div id="calendarGrid" class="grid grid-cols-7 gap-1"></div>
+                </div>
+            </div>
+        </section>
+
+        <section id="page-stats" class="page-content hidden space-y-4">
+            <h3 class="font-black text-[#5D4037] px-2 pt-4">店家分析 🏆</h3>
+
+            <!-- 新增：年份過濾按鈕列 -->
+            <div id="favYearFilterBar" class="flex gap-2 px-2 overflow-x-auto pb-1"></div>
+            
+            <div id="favContent" class="space-y-3 pb-8"></div>
+
+            <div id="shopDetailContainer" class="hidden px-2 pb-8">
+                <button onclick="backToShopList()" class="mb-4 text-stone-400 text-[11px] font-black flex items-center gap-1 hover:text-[#8D6E63]">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M15 19l-7-7 7-7" />
+                    </svg>
+                    返回店家列表
+                </button>
+                <div id="shopDetailContent"></div>
+            </div>
+        </section>
+
+        <section id="page-wishlist" class="page-content hidden space-y-4">
+            <div class="flex justify-between items-center px-2 pt-4">
+                <h3 class="font-black text-[#5D4037]">歷史日記 📖</h3>
+            </div>
+            <div class="px-2 flex gap-2">
+                <select id="historyYearFilter" onchange="renderStats()" class="p-3 rounded-xl border border-stone-100 bg-white shadow-sm text-xs font-black text-[#795548] outline-none focus:border-[#795548]">
+                    <option value="all">全部年份</option>
+                </select>
+                <input type="text" id="drinkSearch" oninput="renderStats()" placeholder="🔍 搜尋店名或品項..." 
+                       class="flex-1 p-3 rounded-xl border border-stone-100 bg-white shadow-sm text-sm outline-none focus:border-[#795548]">
+            </div>
+            <div id="statsContent" class="space-y-3 pb-8"></div>
+        </section>
+
+        <section id="page-settings" class="page-content hidden space-y-6">
+            <h3 class="font-black text-[#5D4037] px-2 pt-4">系統設定 ⚙️</h3>
+            <div class="bg-white p-6 rounded-[30px] shadow-sm border border-stone-50 space-y-4">
+                <button onclick="exportData()" class="w-full py-4 bg-stone-50 text-[#795548] rounded-2xl font-black text-sm flex items-center justify-center gap-2">📤 備份日記數據</button>
+                <button onclick="importData()" class="w-full py-4 bg-stone-50 text-[#795548] rounded-2xl font-black text-sm flex items-center justify-center gap-2">📥 還原日記數據</button>
+                <hr class="border-stone-100">
+                <button onclick="clearData()" class="w-full py-2 text-red-200 text-xs font-black">清空所有數據</button>
+            </div>
+            <input type="file" id="fileInput" class="hidden" accept=".json">
+        </section>
+    </div>
+
+    <nav class="fixed bottom-0 left-0 right-0 bg-white border-t border-stone-100 flex justify-around items-center pt-3 pb-8 px-2 z-[100] shadow-[0_-5px_20px_rgba(0,0,0,0.05)]">
+        <button onclick="switchTab('calendar')" class="nav-btn flex flex-col items-center gap-1 nav-active" data-tab="calendar">
+            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+            <span class="text-[10px] font-black">消費清單</span>
+        </button>
+        <button onclick="switchTab('stats')" class="nav-btn flex flex-col items-center gap-1 text-stone-300" data-tab="stats">
+            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"></path><path d="M22 12A10 10 0 0 0 12 2v10z"></path></svg>
+            <span class="text-[10px] font-black">報表</span>
+        </button>
+        <button onclick="switchTab('wishlist')" class="nav-btn flex flex-col items-center gap-1 text-stone-300" data-tab="wishlist">
+            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
+            <span class="text-[10px] font-black">歷史紀錄</span>
+        </button>
+        <button onclick="switchTab('settings')" class="nav-btn flex flex-col items-center gap-1 text-stone-300" data-tab="settings">
+            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+            <span class="text-[10px] font-black">設定</span>
+        </button>
+    </nav>
+
+    <div id="entryModal" class="modal p-4">
+        <div class="bg-white rounded-[40px] w-full max-w-sm overflow-hidden shadow-2xl border-4 border-white">
+            <div class="bg-stone-50 p-6 flex justify-between items-center">
+                <h3 id="modalTitle" class="text-lg font-black text-[#5D4037]">紀錄</h3>
+                <button onclick="closeModal()" class="w-10 h-10 flex items-center justify-center text-2xl font-light">×</button>
+            </div>
+            <div class="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                <input type="hidden" id="selectedDate">
+                <div id="existingDrinksContainer" class="space-y-3"></div>
+                <button id="addNewDrinkBtn" onclick="showDrinkForm()" class="w-full py-5 border-2 border-dashed border-[#D7CCC8] text-[#A68B7C] rounded-2xl font-black text-xs">+ 新增紀錄 (最多4杯)</button>
+                <form id="drinkForm" onsubmit="return false;" class="hidden space-y-4 bg-stone-50/50 p-5 rounded-3xl border border-stone-100">
+                    <div class="grid grid-cols-2 gap-3">
+                        <input type="text" id="shopName" placeholder="店名" required class="w-full p-4 rounded-xl shadow-sm text-sm outline-none">
+                        <input type="number" id="price" placeholder="金額" class="w-full p-4 rounded-xl shadow-sm text-sm outline-none">
+                    </div>
+                    <input type="text" id="itemName" placeholder="飲料名稱" required class="w-full p-4 rounded-xl shadow-sm text-sm outline-none">
+                    <div>
+                        <label class="block text-[10px] font-black text-stone-300 mb-2 ml-1">冰塊</label>
+                        <div class="options-grid !grid-cols-4">
+                            <label class="radio-label"><input type="radio" name="ice" value="正常冰" class="hidden" required><span class="block text-[10px] py-2.5 rounded-lg bg-white shadow-sm text-center border border-transparent">正常冰</span></label>
+                            <label class="radio-label"><input type="radio" name="ice" value="少冰" class="hidden"><span class="block text-[10px] py-2.5 rounded-lg bg-white shadow-sm text-center border border-transparent">少冰</span></label>
+                            <label class="radio-label"><input type="radio" name="ice" value="微冰" class="hidden"><span class="block text-[10px] py-2.5 rounded-lg bg-white shadow-sm text-center border border-transparent">微冰</span></label>
+                            <label class="radio-label"><input type="radio" name="ice" value="去冰" class="hidden"><span class="block text-[10px] py-2.5 rounded-lg bg-white shadow-sm text-center border border-transparent">去冰</span></label>
+                            <label class="radio-label"><input type="radio" name="ice" value="常溫" class="hidden"><span class="block text-[10px] py-2.5 rounded-lg bg-white shadow-sm text-center border border-transparent">常溫</span></label>
+                            <label class="radio-label"><input type="radio" name="ice" value="溫" class="hidden"><span class="block text-[10px] py-2.5 rounded-lg bg-white shadow-sm text-center border border-transparent">溫</span></label>
+                            <label class="radio-label"><input type="radio" name="ice" value="熱" class="hidden"><span class="block text-[10px] py-2.5 rounded-lg bg-white shadow-sm text-center border border-transparent">熱</span></label>
+                            <label class="radio-label"><input type="radio" name="ice" value="固定" class="hidden"><span class="block text-[10px] py-2.5 rounded-lg bg-white shadow-sm text-center border border-transparent">固定</span></label>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-black text-stone-300 mb-2 ml-1">甜度</label>
+                        <div class="options-grid !grid-cols-4">
+                            <label class="radio-label"><input type="radio" name="sugar" value="全糖" class="hidden" required><span class="block text-[10px] py-2.5 rounded-lg bg-white shadow-sm text-center border border-transparent">全糖</span></label>
+                            <label class="radio-label"><input type="radio" name="sugar" value="少糖" class="hidden"><span class="block text-[10px] py-2.5 rounded-lg bg-white shadow-sm text-center border border-transparent">少糖</span></label>
+                            <label class="radio-label"><input type="radio" name="sugar" value="半糖" class="hidden"><span class="block text-[10px] py-2.5 rounded-lg bg-white shadow-sm text-center border border-transparent">半糖</span></label>
+                            <label class="radio-label"><input type="radio" name="sugar" value="微糖" class="hidden"><span class="block text-[10px] py-2.5 rounded-lg bg-white shadow-sm text-center border border-transparent">微糖</span></label>
+                            <label class="radio-label"><input type="radio" name="sugar" value="一分糖" class="hidden"><span class="block text-[10px] py-2.5 rounded-lg bg-white shadow-sm text-center border border-transparent">一分糖</span></label>
+                            <label class="radio-label"><input type="radio" name="sugar" value="無糖" class="hidden"><span class="block text-[10px] py-2.5 rounded-lg bg-white shadow-sm text-center border border-transparent">無糖</span></label>
+                            <label class="radio-label"><input type="radio" name="sugar" value="固定" class="hidden"><span class="block text-[10px] py-2.5 rounded-lg bg-white shadow-sm text-center border border-transparent">固定</span></label>
+                        </div>
+                    </div>
+                    <div class="flex gap-2 pt-2">
+                        <button type="button" onclick="hideDrinkForm()" class="flex-1 py-4 text-stone-400 font-black text-[10px]">取消</button>
+                        <button type="button" id="submitBtn" onclick="handleDrinkSubmit()" class="flex-[2] py-4 btn-primary text-white rounded-xl font-black text-[11px] shadow-lg">儲存 🧋</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentYear = new Date().getFullYear();
+        let currentMonth = new Date().getMonth();
+        let drinkData = JSON.parse(localStorage.getItem('drinkData_Permanent')) || {};
+        let editingTarget = null; 
+        let favYearFilter = String(currentYear); // 'all' 或 '2026' 等年份字串
+        const monthNames = ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"];
+
+        window.onload = () => {
+            const savedTitle = localStorage.getItem('userCustomTitle');
+            if (savedTitle) document.getElementById('mainTitle').innerText = savedTitle;
+            renderCalendar();
+        };
+
+        function saveData() {
+            localStorage.setItem('drinkData_Permanent', JSON.stringify(drinkData));
+        }
+
+        function editTitle() {
+            const newTitle = prompt("想換個什麼標題呢？", document.getElementById('mainTitle').innerText);
+            if (newTitle) {
+                document.getElementById('mainTitle').innerText = newTitle;
+                localStorage.setItem('userCustomTitle', newTitle);
+            }
+        }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.page-content').forEach(p => p.classList.add('hidden'));
+            document.getElementById(`page-${tabId}`).classList.remove('hidden');
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('nav-active', 'text-[#795548]');
+                btn.classList.add('text-stone-300');
+            });
+            const activeBtn = document.querySelector(`[data-tab="${tabId}"]`);
+            activeBtn.classList.add('nav-active', 'text-[#795548]');
+            activeBtn.classList.remove('text-stone-300');
+            if (tabId === 'stats') renderFavStats();
+            if (tabId === 'wishlist') {
+                updateHistoryYearOptions();
+                renderStats();
+            }
+        }
+
+        function getAvailableYears() {
+            const years = new Set([String(currentYear)]);
+            Object.keys(drinkData).forEach(date => {
+                const y = date.slice(0, 4);
+                if (/^\d{4}$/.test(y)) years.add(y);
+            });
+            return Array.from(years).sort().reverse();
+        }
+
+        function setFavYear(yearVal) {
+            favYearFilter = yearVal;
+            renderFavStats();
+        }
+
+        function renderFavYearFilterBar() {
+            const bar = document.getElementById('favYearFilterBar');
+            if (!bar) return;
+            const years = getAvailableYears();
+            const buttons = [
+                ...years.map(y => `<button onclick="setFavYear('${y}')" class="px-4 py-2 rounded-full text-xs font-black whitespace-nowrap transition-all ${favYearFilter === y ? 'bg-[#795548] text-white shadow-sm' : 'bg-white text-stone-400 border border-stone-100'}">${y} 年度</button>`),
+                `<button onclick="setFavYear('all')" class="px-4 py-2 rounded-full text-xs font-black whitespace-nowrap transition-all ${favYearFilter === 'all' ? 'bg-[#795548] text-white shadow-sm' : 'bg-white text-stone-400 border border-stone-100'}">全部歷史</button>`
+            ];
+            bar.innerHTML = buttons.join('');
+        }
+
+        function updateHistoryYearOptions() {
+            const select = document.getElementById('historyYearFilter');
+            if (!select) return;
+            const prevVal = select.value;
+            const years = getAvailableYears();
+            select.innerHTML = `<option value="all">全部年份</option>` + years.map(y => `<option value="${y}">${y} 年</option>`).join('');
+            if ([...select.options].some(o => o.value === prevVal)) {
+                select.value = prevVal;
+            }
+        }
+
+        function renderCalendar() {
+            const grid = document.getElementById('calendarGrid');
+            grid.innerHTML = '';
+            document.getElementById('currentMonthYear').innerText = `${currentYear}年 ${monthNames[currentMonth]}`;
+            const firstDay = new Date(currentYear, currentMonth, 1).getDay();
+            const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+            const now = new Date();
+            for (let i = 0; i < firstDay; i++) grid.innerHTML += '<div></div>';
+            for (let d = 1; d <= daysInMonth; d++) {
+                const dateKey = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                const isToday = (now.getFullYear() === currentYear && now.getMonth() === currentMonth && d === now.getDate());
+                const cell = document.createElement('div');
+                cell.className = `day-cell text-[#5D4037] text-base font-black ${isToday ? 'today-marker' : ''}`;
+                if (drinkData[dateKey]) {
+                    const dots = document.createElement('div'); dots.className = 'dots-container';
+                    drinkData[dateKey].forEach(() => { const dot = document.createElement('div'); dot.className = 'record-dot'; dots.appendChild(dot); });
+                    cell.appendChild(dots);
+                }
+                cell.innerHTML += `<span>${d}</span>`;
+                cell.onclick = () => openModal(dateKey);
+                grid.appendChild(cell);
+            }
+            updateDashboard();
+        }
+
+        function updateDashboard() {
+            let mTotal = 0, mCups = 0, yTotal = 0, yCups = 0;
+            const mPrefix = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`;
+            const yPrefix = `${currentYear}-`; 
+
+            Object.keys(drinkData).forEach(date => {
+                if (date.startsWith(yPrefix)) {
+                    drinkData[date].forEach(d => {
+                        const p = parseFloat(d.price) || 0;
+                        yTotal += p; yCups++;
+                        if (date.startsWith(mPrefix)) { mTotal += p; mCups++; }
+                    });
+                }
+            });
+            document.getElementById('monthTotal').innerText = mTotal.toLocaleString();
+            document.getElementById('monthCups').innerText = mCups;
+            document.getElementById('yearTotal').innerText = yTotal.toLocaleString();
+            document.getElementById('yearCups').innerText = yCups;
+        }
+
+        function openModal(date) {
+            document.getElementById('selectedDate').value = date;
+            document.getElementById('modalTitle').innerText = date.replace(/-/g, ' / ');
+            hideDrinkForm(); 
+            renderExistingDrinks();
+            document.getElementById('entryModal').style.display = 'flex';
+        }
+
+        function closeModal() { document.getElementById('entryModal').style.display = 'none'; }
+        
+        function showDrinkForm() { 
+            document.getElementById('drinkForm').classList.remove('hidden'); 
+            document.getElementById('addNewDrinkBtn').style.display = 'none'; 
+        }
+
+        function hideDrinkForm() { 
+            document.getElementById('drinkForm').classList.add('hidden'); 
+            document.getElementById('drinkForm').reset();
+            editingTarget = null;
+            document.getElementById('submitBtn').innerText = "儲存 🧋";
+            renderExistingDrinks(); 
+        }
+
+        function renderExistingDrinks() {
+            const date = document.getElementById('selectedDate').value;
+            const drinks = drinkData[date] || [];
+            document.getElementById('existingDrinksContainer').innerHTML = drinks.map((d, i) => `
+                <div class="bg-white p-4 rounded-2xl border border-stone-100 flex justify-between items-center shadow-sm mb-2">
+                    <div>
+                        <p class="text-[9px] text-stone-300 font-black tracking-tight">${d.shop}</p>
+                        <p class="font-black text-sm text-[#5D4037]">${d.item}</p>
+                        <p class="text-[9px] text-stone-400">${d.ice} / ${d.sugar} ・ $${d.price}</p>
+                    </div>
+                    <div class="flex gap-3">
+                        <button onclick="editDrink('${date}', ${i})" class="text-[#795548] text-[10px] font-black p-2">編輯</button>
+                        <button onclick="deleteDrink(${i})" class="text-red-200 text-[10px] font-black p-2">刪除</button>
+                    </div>
+                </div>
+            `).join('');
+            document.getElementById('addNewDrinkBtn').style.display = drinks.length >= 4 ? 'none' : 'block';
+        }
+
+        function handleDrinkSubmit() {
+            if (editingTarget !== null) {
+                saveEdit();
+            } else {
+                addDrink();
+            }
+        }
+
+        function addDrink() {
+            const date = document.getElementById('selectedDate').value;
+            const shop = document.getElementById('shopName').value;
+            const item = document.getElementById('itemName').value;
+            const price = document.getElementById('price').value;
+            const ice = document.querySelector('input[name="ice"]:checked')?.value || "正常";
+            const sugar = document.querySelector('input[name="sugar"]:checked')?.value || "正常";
+
+            if (!shop || !item) return alert("店名和品項必填喔！");
+
+            if (!drinkData[date]) drinkData[date] = [];
+            drinkData[date].push({ shop, item, price, ice, sugar });
+
+            saveData();
+            renderCalendar();
+            hideDrinkForm();
+        }
+
+        function editDrink(date, index) {
+            const drink = drinkData[date][index];
+            editingTarget = { date, index };
+            showDrinkForm();
+            document.getElementById('shopName').value = drink.shop;
+            document.getElementById('itemName').value = drink.item;
+            document.getElementById('price').value = drink.price;
+            const iceTarget = document.querySelector(`input[name="ice"][value="${drink.ice}"]`);
+            if (iceTarget) iceTarget.checked = true;
+            const sugarTarget = document.querySelector(`input[name="sugar"][value="${drink.sugar}"]`);
+            if (sugarTarget) sugarTarget.checked = true;
+            document.getElementById('submitBtn').innerText = "儲存修改 ✨";
+        }
+
+        function saveEdit() {
+            const { date, index } = editingTarget;
+            drinkData[date][index] = {
+                shop: document.getElementById('shopName').value,
+                item: document.getElementById('itemName').value,
+                price: document.getElementById('price').value,
+                ice: document.querySelector('input[name="ice"]:checked')?.value || "正常",
+                sugar: document.querySelector('input[name="sugar"]:checked')?.value || "正常"
+            };
+            saveData();
+            editingTarget = null;
+            document.getElementById('submitBtn').innerText = "儲存 🧋";
+            renderCalendar();
+            hideDrinkForm();
+        }
+
+        function deleteDrink(index) {
+            const date = document.getElementById('selectedDate').value;
+            drinkData[date].splice(index, 1);
+            if (!drinkData[date].length) delete drinkData[date];
+            saveData();
+            renderCalendar(); 
+            renderExistingDrinks();
+        }
+
+        function renderStats() {
+            const search = document.getElementById('drinkSearch').value.toLowerCase();
+            const yearSel = document.getElementById('historyYearFilter')?.value || 'all';
+            const statsContent = document.getElementById('statsContent');
+            let html = '';
+            const sortedDates = Object.keys(drinkData).sort().reverse();
+            sortedDates.forEach(date => {
+                if (yearSel !== 'all' && !date.startsWith(yearSel + '-')) return;
+                drinkData[date].forEach((d, i) => {
+                    if (d.shop.toLowerCase().includes(search) || d.item.toLowerCase().includes(search)) {
+                        html += `
+                            <div onclick="editDrink('${date}', ${i})" class="bg-white p-4 rounded-2xl shadow-sm border border-stone-50 mb-2 cursor-pointer">
+                                <p class="text-[9px] text-stone-300 font-black">${date}</p>
+                                <p class="font-black text-[#5D4037]">${d.shop} · ${d.item}</p>
+                                <p class="text-[9px] text-stone-400">${d.ice} / ${d.sugar} · $${d.price}</p>
+                            </div>`;
+                    }
+                });
+            });
+            statsContent.innerHTML = html || '<p class="text-center text-stone-300 py-10">找不到紀錄</p>';
+        }
+
+        function renderFavStats() {
+            renderFavYearFilterBar();
+            const shopStats = {};
+            Object.keys(drinkData).forEach(date => {
+                if (favYearFilter !== 'all' && !date.startsWith(favYearFilter + '-')) return;
+                drinkData[date].forEach(d => {
+                    if (!shopStats[d.shop]) shopStats[d.shop] = { count: 0 };
+                    shopStats[d.shop].count++;
+                });
+            });
+
+            const sorted = Object.entries(shopStats).sort((a, b) => b[1].count - a[1].count);
+            const container = document.getElementById('favContent');
+            const detailBox = document.getElementById('shopDetailContainer');
+            
+            container.classList.remove('hidden');
+            if (detailBox) detailBox.classList.add('hidden');
+
+            const labelText = favYearFilter === 'all' ? '歷史熱門店家' : `${favYearFilter} 年度熱門店家`;
+
+            if (sorted.length === 0) {
+                container.innerHTML = `<p class="text-center text-stone-300 py-10">${labelText}目前還沒有紀錄喔！</p>`;
+                return;
+            }
+
+            let html = `
+                <div class="bg-white p-7 rounded-[35px] shadow-sm border border-stone-100">
+                    <p class="text-stone-300 font-black text-[11px] mb-6 tracking-widest">${labelText}</p>
+                    <div class="space-y-6">
+            `;
+
+            html += sorted.map(([shop, s], index) => `
+                <div class="flex items-center justify-between cursor-pointer group" onclick="showShopDetail('${shop}')">
+                    <div class="flex items-center gap-4">
+                        <div class="w-9 h-9 bg-[#8D6E63] text-white rounded-full flex items-center justify-center font-black text-sm shadow-sm">
+                            ${index + 1}
+                        </div>
+                        <span class="font-black text-[#5D4037] text-base group-hover:text-[#8D6E63] transition-colors">${shop}</span>
+                    </div>
+                    
+                    <div class="flex items-center gap-1.5 bg-stone-50/80 pl-4 pr-3 py-2 rounded-full border border-stone-100 transition-all active:scale-95">
+                        <span class="text-[10px] font-black text-stone-300">${s.count} 杯 · 品項排名</span>
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-3 h-3 text-stone-200" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M9 5l7 7-7 7" />
+                        </svg>
+                    </div>
+                </div>
+            `).join('');
+
+            html += `</div></div>`;
+            container.innerHTML = html;
+        }
+
+        function showShopDetail(shopName) {
+            const itemStats = {};
+            let shopTotalCups = 0;
+            let shopTotalCash = 0;
+
+            Object.keys(drinkData).forEach(date => {
+                if (favYearFilter !== 'all' && !date.startsWith(favYearFilter + '-')) return;
+                drinkData[date].forEach(d => {
+                    if (d.shop === shopName) {
+                        if (!itemStats[d.item]) itemStats[d.item] = 0;
+                        itemStats[d.item]++;
+                        shopTotalCups++;
+                        shopTotalCash += (Number(d.price) || 0);
+                    }
+                });
+            });
+
+            const sortedItems = Object.entries(itemStats).sort((a, b) => b[1] - a[1]);
+            document.getElementById('favContent').classList.add('hidden');
+            document.getElementById('shopDetailContainer').classList.remove('hidden');
+
+            const rangeLabel = favYearFilter === 'all' ? '歷史總計' : `${favYearFilter} 年度`;
+
+            document.getElementById('shopDetailContent').innerHTML = `
+                <div class="bg-white p-7 rounded-[35px] shadow-sm border border-stone-100">
+                    <div class="flex justify-between items-start mb-1">
+                        <h2 class="text-[#5D4037] font-black text-2xl">${shopName}</h2>
+                        <div class="text-right">
+                            <p class="text-[#8D6E63] font-black text-sm">${shopTotalCups} <span class="text-[10px] text-stone-300 ml-0.5">杯</span></p>
+                            <p class="text-stone-300 font-black text-[10px] tracking-tighter">$${shopTotalCash.toLocaleString()}</p>
+                        </div>
+                    </div>
+                    <p class="text-stone-300 font-black text-[11px] mb-8 tracking-widest border-b border-stone-50 pb-4">${rangeLabel} · 店內品項排行</p>
+                    
+                    <div class="space-y-6">
+                        ${sortedItems.map(([item, count], index) => `
+                            <div class="flex justify-between items-center">
+                                <div class="flex items-center gap-4">
+                                    <span class="text-stone-200 font-black text-xs w-4">${index + 1}</span>
+                                    <span class="font-black text-[#795548] text-base">${item}</span>
+                                </div>
+                                <span class="bg-stone-50 text-[#8D6E63] text-[10px] font-black px-4 py-1.5 rounded-full border border-stone-50">${count} 杯</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function backToShopList() {
+            renderFavStats();
+        }
+
+        document.getElementById('prevMonth').onclick = () => { currentMonth--; if(currentMonth<0){currentMonth=11;currentYear--;} renderCalendar(); };
+        document.getElementById('nextMonth').onclick = () => { currentMonth++; if(currentMonth>11){currentMonth=0;currentYear++;} renderCalendar(); };
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+            btn.onclick = function() {
+                const tabId = this.getAttribute('data-tab');
+                switchTab(tabId);
+            };
+        });
+    </script>
 </body>
 </html>
